@@ -1,0 +1,61 @@
+name: build-addon
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Распаковать аддон из zip
+        run: |
+          shopt -s nullglob
+          zips=(mcfriend-addon*.zip)
+          if [ ${#zips[@]} -gt 0 ]; then
+            for z in "${zips[@]}"; do
+              echo "Распаковываю: $z"
+              unzip -o "$z"
+            done
+          fi
+          test -f mcfriend-addon/build.gradle || { echo "::error::Нет mcfriend-addon/build.gradle. Загрузи в корень репозитория mcfriend-addon.zip"; exit 1; }
+
+      - name: Подготовить оригинальный мод (libs/mcfriend.jar)
+        run: |
+          mkdir -p mcfriend-addon/libs
+          if [ -f mcfriend-addon/libs/mcfriend.jar ]; then
+            echo "libs/mcfriend.jar уже есть"
+          elif [ -f mcfriend.jar ]; then
+            cp mcfriend.jar mcfriend-addon/libs/mcfriend.jar
+          else
+            orig=$(find . -maxdepth 1 -iname 'borya*.zip' -o -maxdepth 1 -iname 'borya*.jar' | head -1)
+            if [ -z "$orig" ]; then
+              echo "::error::Загрузи в корень репозитория оригинальный мод: Borya.zip (или mcfriend.jar)"
+              exit 1
+            fi
+            echo "Беру оригинал: $orig"
+            cp "$orig" mcfriend-addon/libs/mcfriend.jar
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Сборка
+        working-directory: mcfriend-addon
+        run: gradle build --no-daemon
+
+      - name: Выложить готовый мод
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcfriend-addon
+          path: |
+            mcfriend-addon/build/libs/*.jar
+            !mcfriend-addon/build/libs/*-sources.jar
