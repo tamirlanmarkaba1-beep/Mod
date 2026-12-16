@@ -28,13 +28,28 @@ jobs:
           unzip -q "${{ github.event.inputs.zip_path }}" -d mod_src
 
       - name: Build JAR with Gradle
-        working-directory: mod_src
         run: |
-          chmod +x gradlew
-          ./gradlew build --no-daemon
+          BUILD_FILE=$(find mod_src -maxdepth 4 \( -name "build.gradle" -o -name "build.gradle.kts" \) | head -n 1)
+          if [ -z "$BUILD_FILE" ]; then
+            echo "Ошибка: build.gradle не найден внутри архива!"
+            ls -la mod_src
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$BUILD_FILE")
+          echo "Найдена папка проекта: $PROJECT_DIR"
+          cd "$PROJECT_DIR"
+
+          if [ -f "./gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew build --no-daemon
+          else
+            echo "gradlew не найден, запускаю системный gradle..."
+            gradle build --no-daemon
+          fi
 
       - name: Upload built JAR artifact
         uses: actions/upload-artifact@v4
         with:
           name: minecraft-mod-jar
-          path: mod_src/build/libs/*.jar
+          path: mod_src/**/build/libs/*.jar
