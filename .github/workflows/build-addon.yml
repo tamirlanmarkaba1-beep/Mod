@@ -6,7 +6,7 @@ on:
       zip_path:
         description: "Путь к .zip с исходниками мода в репозитории"
         required: true
-        default: "mod-src.zip"
+        default: "blissclient-mod.zip"
 
 jobs:
   build:
@@ -21,6 +21,27 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+
+      - name: Setup Gradle & Cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure Maven Central Mirror (fix 429)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat << 'EOF' > ~/.gradle/init.d/mirror.gradle
+          allprojects {
+            buildscript {
+              repositories {
+                maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
+                mavenCentral()
+              }
+            }
+            repositories {
+              maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
+              mavenCentral()
+            }
+          }
+          EOF
 
       - name: Extract mod source archive
         run: |
@@ -42,10 +63,10 @@ jobs:
 
           if [ -f "./gradlew" ]; then
             chmod +x gradlew
-            ./gradlew build --no-daemon
+            ./gradlew build --no-daemon --max-workers=2
           else
             echo "gradlew не найден, запускаю системный gradle..."
-            gradle build --no-daemon
+            gradle build --no-daemon --max-workers=2
           fi
 
       - name: Upload built JAR artifact
